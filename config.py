@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 BASE_DIR: Path = Path(__file__).resolve().parent
 
@@ -72,9 +72,6 @@ class CameraConfig:
     short_name: str
     location: str
     default_crowd_threshold: int
-    # Polygon vertices either normalized [0..1, 0..1] or absolute pixels.
-    default_restricted_zone: List[Tuple[float, float]]
-    zone_normalized: bool = True
 
 
 CAMERAS: Dict[str, CameraConfig] = {
@@ -85,8 +82,6 @@ CAMERAS: Dict[str, CameraConfig] = {
         short_name="Entrance",
         location="College Entrance",
         default_crowd_threshold=5,
-        default_restricted_zone=[(0.62, 0.55), (0.95, 0.55), (0.95, 0.95), (0.62, 0.95)],
-        zone_normalized=True,
     ),
     "Camera_2": CameraConfig(
         camera_id="Camera_2",
@@ -95,8 +90,6 @@ CAMERAS: Dict[str, CameraConfig] = {
         short_name="Corridor",
         location="College Corridor",
         default_crowd_threshold=6,
-        default_restricted_zone=[(0.65, 0.50), (0.96, 0.50), (0.96, 0.92), (0.65, 0.92)],
-        zone_normalized=True,
     ),
     "Camera_3": CameraConfig(
         camera_id="Camera_3",
@@ -105,8 +98,6 @@ CAMERAS: Dict[str, CameraConfig] = {
         short_name="Parking",
         location="Parking Area",
         default_crowd_threshold=4,
-        default_restricted_zone=[(0.04, 0.58), (0.36, 0.58), (0.36, 0.95), (0.04, 0.95)],
-        zone_normalized=True,
     ),
     "Camera_4": CameraConfig(
         camera_id="Camera_4",
@@ -115,8 +106,6 @@ CAMERAS: Dict[str, CameraConfig] = {
         short_name="Library",
         location="Library",
         default_crowd_threshold=8,
-        default_restricted_zone=[(0.05, 0.55), (0.38, 0.55), (0.38, 0.94), (0.05, 0.94)],
-        zone_normalized=True,
     ),
 }
 

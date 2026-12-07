@@ -10,18 +10,13 @@ from analytics.crowd_monitor import (
     evaluate_all_and_record,
     load_alert_history,
 )
-from analytics.intrusion_detection import (
-    bbox_enters_polygon,
-    check_restricted_zone_intrusion,
-    load_alert_config,
-    save_alert_config,
-)
+from analytics.crowd_config import load_crowd_config, save_crowd_config
 from analytics.tabular import to_display_table, write_rows_to_csv
 
 
 def test_crowd_density_alert_triggered_above_threshold(tmp_path: Path) -> None:
     cfg_path = tmp_path / "alert_config.json"
-    save_alert_config({"Camera_1": {"crowd_threshold": 3}}, config_path=cfg_path)
+    save_crowd_config({"Camera_1": {"crowd_threshold": 3}}, config_path=cfg_path)
 
     det_ok = {
         "camera_id": "Camera_1",
@@ -45,57 +40,48 @@ def test_crowd_density_alert_triggered_above_threshold(tmp_path: Path) -> None:
     assert alerts[0]["video_timestamp_sec"] == 0.4
 
 
-def test_bbox_enters_polygon_geometry() -> None:
-    # Normalized rectangle [0.5, 0.5] to [0.9, 0.9] on 1000x1000 frame -> [500, 500] to [900, 900]
-    poly = [(0.5, 0.5), (0.9, 0.5), (0.9, 0.9), (0.5, 0.9)]
-    # Person clearly inside
-    assert bbox_enters_polygon([600, 600, 700, 800], poly, 1000, 1000, zone_normalized=True) is True
-    # Person clearly outside
-    assert bbox_enters_polygon([50, 50, 150, 250], poly, 1000, 1000, zone_normalized=True) is False
-    # Person partially crossing polygon edge
-    assert bbox_enters_polygon([450, 550, 520, 700], poly, 1000, 1000, zone_normalized=True) is True
-
-
-def test_restricted_zone_intrusion_and_history_persistence(tmp_path: Path) -> None:
+def test_crowd_alerts_and_history_persistence(tmp_path: Path) -> None:
     cfg_path = tmp_path / "alert_config.json"
     alerts_dir = tmp_path / "alerts"
-    cfg = load_alert_config(config_path=cfg_path)
-    cfg["Camera_3"]["crowd_threshold"] = 2
-    cfg["Camera_3"]["restricted_zone"] = [(0.0, 0.5), (0.5, 0.5), (0.5, 1.0), (0.0, 1.0)]
-    cfg["Camera_3"]["zone_normalized"] = True
-    save_alert_config(cfg, config_path=cfg_path)
+    save_crowd_config(
+        {"Camera_3": {"crowd_threshold": 2, "restricted_zone": [[0, 0], [1, 1]]}},
+        config_path=cfg_path,
+    )
+    assert load_crowd_config(config_path=cfg_path)["Camera_3"] == {"crowd_threshold": 2}
+    assert "restricted_zone" not in cfg_path.read_text(encoding="utf-8")
 
     det_res = {
         "camera_id": "Camera_3",
         "status": "Completed",
         "people_count": 4,
-        "video_width": 640,
-        "video_height": 480,
         "frame_detections": [
             {
                 "frame_index": 2,
                 "timestamp_sec": 0.2,
                 "people_in_frame": 4,
-                "boxes": [
-                    {
-                        "class_name": "person",
-                        "confidence": 0.89,
-                        "bbox_xyxy": [60.0, 260.0, 140.0, 420.0],
-                    }
-                ],
+                "boxes": [],
             }
         ],
     }
 
-    intrusions = check_restricted_zone_intrusion(det_res, config_path=cfg_path)
-    assert len(intrusions) == 1
-    assert intrusions[0]["alert_type"] == "RESTRICTED ZONE INTRUSION ALERT"
-    assert intrusions[0]["camera_id"] == "Camera_3"
-
     recorded = evaluate_all_and_record({"Camera_3": det_res}, alerts_dir=alerts_dir, config_path=cfg_path)
-    assert len(recorded) == 2
+    assert len(recorded) == 1
+    assert recorded[0]["alert_type"] == "HIGH CROWD DENSITY ALERT"
     history = load_alert_history(alerts_dir=alerts_dir)
-    assert len(history) == 2
+    assert len(history) == 1
+
+
+def test_alert_history_ignores_legacy_intrusion_records(tmp_path: Path) -> None:
+    alerts_dir = tmp_path / "alerts"
+    alerts_dir.mkdir()
+    (alerts_dir / "alerts_history.json").write_text(
+        '[{"alert_type":"RESTRICTED ZONE INTRUSION ALERT"},'
+        '{"alert_type":"HIGH CROWD DENSITY ALERT"}]',
+        encoding="utf-8",
+    )
+
+    history = load_alert_history(alerts_dir=alerts_dir)
+    assert [alert["alert_type"] for alert in history] == ["HIGH CROWD DENSITY ALERT"]
 
 
 def test_tabular_fallback_display_and_csv(tmp_path: Path) -> None:

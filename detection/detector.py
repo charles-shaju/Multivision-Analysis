@@ -12,7 +12,7 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -70,50 +70,16 @@ def clear_model_cache() -> None:
     _MODEL_CACHE.clear()
 
 
-def _scale_polygon(
-    polygon: Sequence[Sequence[float]],
-    width: int,
-    height: int,
-    normalized: bool,
-) -> np.ndarray:
-    pts: List[List[int]] = []
-    for x, y in polygon:
-        px = int(round(x * width)) if normalized else int(round(x))
-        py = int(round(y * height)) if normalized else int(round(y))
-        pts.append([px, py])
-    return np.array(pts, dtype=np.int32)
-
-
 def draw_detections(
     frame: np.ndarray,
     detections: List[Dict[str, Any]],
     camera_id: str,
     people_in_frame: int,
     vehicles_in_frame: int,
-    restricted_zone: Optional[Sequence[Sequence[float]]] = None,
-    zone_normalized: bool = True,
 ) -> np.ndarray:
     """Draw bounding boxes, class labels, confidence scores, and HUD on a frame."""
     annotated = frame.copy()
     height, width = annotated.shape[:2]
-
-    if restricted_zone and len(restricted_zone) >= 3:
-        poly = _scale_polygon(restricted_zone, width, height, zone_normalized)
-        overlay = annotated.copy()
-        cv2.fillPoly(overlay, [poly], (0, 0, 180))
-        cv2.addWeighted(overlay, 0.18, annotated, 0.82, 0, annotated)
-        cv2.polylines(annotated, [poly], isClosed=True, color=(0, 60, 255), thickness=2)
-        zx, zy = int(poly[0][0]), max(18, int(poly[0][1]) - 6)
-        cv2.putText(
-            annotated,
-            "RESTRICTED ZONE",
-            (zx, zy),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.5,
-            (80, 120, 255),
-            2,
-            cv2.LINE_AA,
-        )
 
     for det in detections:
         x1, y1, x2, y2 = [int(round(v)) for v in det["bbox_xyxy"]]
@@ -161,6 +127,73 @@ def draw_detections(
     return annotated
 
 
+def detect_live_frame(
+    frame: np.ndarray,
+    camera_id: str,
+    model: YOLO,
+    conf_threshold: float = config.DEFAULT_CONF_THRESHOLD,
+    iou_threshold: float = config.DEFAULT_IOU_THRESHOLD,
+    imgsz: int = config.DEFAULT_IMGSZ,
+    device: str = "cpu",
+) -> Dict[str, Any]:
+    """Run one YOLO inference and annotate a live camera frame."""
+    canonical_cam = config.normalize_camera_id(camera_id)
+    height, width = frame.shape[:2]
+    results = model.predict(
+        source=frame,
+        classes=sorted(config.TARGET_CLASSES),
+        conf=conf_threshold,
+        iou=iou_threshold,
+        imgsz=imgsz,
+        device=device,
+        verbose=False,
+    )
+
+    detections: List[Dict[str, Any]] = []
+    people_count = 0
+    vehicle_count = 0
+
+    if results and results[0].boxes is not None:
+        boxes = results[0].boxes
+        xyxy_arr = boxes.xyxy.cpu().numpy()
+        cls_arr = boxes.cls.cpu().numpy().astype(int)
+        conf_arr = boxes.conf.cpu().numpy()
+
+        for xyxy, cls_id, confidence in zip(xyxy_arr, cls_arr, conf_arr):
+            class_name = config.TARGET_CLASSES.get(int(cls_id))
+            if class_name is None:
+                continue
+            bbox = [float(value) for value in xyxy]
+            detections.append(
+                {
+                    "class_name": class_name,
+                    "confidence": round(float(confidence), 4),
+                    "bbox_xyxy": bbox,
+                }
+            )
+            if class_name in config.PEOPLE_CLASSES:
+                people_count += 1
+            elif class_name in config.VEHICLE_CLASSES:
+                vehicle_count += 1
+
+    annotated_frame = draw_detections(
+        frame=frame,
+        detections=detections,
+        camera_id=canonical_cam,
+        people_in_frame=people_count,
+        vehicles_in_frame=vehicle_count,
+    )
+    return {
+        "camera_id": canonical_cam,
+        "frame": annotated_frame,
+        "people_count": people_count,
+        "vehicle_count": vehicle_count,
+        "frame_width": width,
+        "frame_height": height,
+        "detections": detections,
+    }
+
+
 def process_video(
     video_path: str | Path,
     camera_id: str,
@@ -174,8 +207,6 @@ def process_video(
     save_results: bool = True,
     results_dir: str | Path = config.DETECTIONS_DIR,
     device: Optional[str] = None,
-    restricted_zone: Optional[Sequence[Sequence[float]]] = None,
-    zone_normalized: bool = True,
     use_model_cache: bool = True,
 ) -> Dict[str, Any]:
     """Run YOLO11n detection on a video file and return structured metrics.
@@ -327,8 +358,6 @@ def process_video(
                     camera_id=canonical_cam,
                     people_in_frame=people_in_frame,
                     vehicles_in_frame=vehicles_in_frame,
-                    restricted_zone=restricted_zone,
-                    zone_normalized=zone_normalized,
                 )
                 if writer is not None:
                     writer.write(annotated_frame)

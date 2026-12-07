@@ -8,10 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import config
-from analytics.intrusion_detection import (
-    check_restricted_zone_intrusion,
-    load_alert_config,
-)
+from analytics.crowd_config import load_crowd_config
 
 ALERTS_HISTORY_FILE = "alerts_history.json"
 
@@ -28,7 +25,14 @@ def load_alert_history(alerts_dir: str | Path = config.ALERTS_DIR) -> List[Dict[
     try:
         with path.open("r", encoding="utf-8") as f:
             data = json.load(f)
-            return data if isinstance(data, list) else []
+            if not isinstance(data, list):
+                return []
+            return [
+                alert
+                for alert in data
+                if isinstance(alert, dict)
+                and alert.get("alert_type") == "HIGH CROWD DENSITY ALERT"
+            ]
     except (json.JSONDecodeError, OSError):
         return []
 
@@ -60,7 +64,7 @@ def check_crowd_density(
     """Evaluate a camera's detection result against its maximum crowd threshold."""
     cam_id = config.normalize_camera_id(detection_result["camera_id"])
     if threshold is None:
-        cfg = load_alert_config(config_path=config_path).get(cam_id, {})
+        cfg = load_crowd_config(config_path=config_path).get(cam_id, {})
         threshold = int(
             cfg.get("crowd_threshold", config.CAMERAS[cam_id].default_crowd_threshold)
         )
@@ -102,13 +106,10 @@ def evaluate_camera_alerts(
     detection_result: Dict[str, Any],
     config_path: str | Path = config.ALERT_CONFIG_PATH,
 ) -> List[Dict[str, Any]]:
-    """Run both crowd density and restricted-zone intrusion checks for one camera."""
+    """Evaluate crowd density for one camera."""
     if detection_result.get("status") != "Completed":
         return []
-    alerts: List[Dict[str, Any]] = []
-    alerts.extend(check_crowd_density(detection_result, config_path=config_path))
-    alerts.extend(check_restricted_zone_intrusion(detection_result, config_path=config_path))
-    return alerts
+    return check_crowd_density(detection_result, config_path=config_path)
 
 
 def evaluate_all_and_record(

@@ -8,8 +8,7 @@ import streamlit as st
 
 import config
 from analytics.crowd_monitor import evaluate_all_and_record
-from analytics.intrusion_detection import load_alert_config
-from dashboard import alerts, camera_monitor, overview, performance, system_info
+from dashboard import alerts, camera_monitor, live_cameras, overview, performance, system_info
 from dashboard.theme import inject_theme
 from parallel.multiprocessing_engine import run_parallel_processing
 from performance.benchmark import run_benchmark
@@ -19,6 +18,7 @@ from source.video_upload import get_ready_video_paths
 PAGES = {
     "Overview Dashboard": overview.render,
     "Camera Monitoring": camera_monitor.render,
+    "Live Cameras": live_cameras.render,
     "Alerts & Notifications": alerts.render,
     "Performance Analysis": performance.render,
     "System Information": system_info.render,
@@ -66,13 +66,6 @@ def _render_sidebar() -> str:
     ready_videos = get_ready_video_paths()
     st.sidebar.caption(f"Ready Videos: {len(ready_videos)} / {len(config.CAMERA_IDS)}")
 
-    alert_cfg = load_alert_config()
-    zones = {
-        cid: cfg["restricted_zone"]
-        for cid, cfg in alert_cfg.items()
-        if cfg.get("zone_enabled", True) and cfg.get("restricted_zone")
-    }
-
     col_s, col_p = st.sidebar.columns(2)
     if col_s.button("Run Sequential", use_container_width=True):
         if not ready_videos:
@@ -86,7 +79,6 @@ def _render_sidebar() -> str:
                     frame_stride=frame_stride,
                     save_annotated=save_annotated,
                     device_strategy=device_strategy,
-                    restricted_zones=zones,
                 )
                 evaluate_all_and_record(seq["results"])
             st.session_state["processing_status"] = "Completed (Sequential)"
@@ -106,7 +98,6 @@ def _render_sidebar() -> str:
                     frame_stride=frame_stride,
                     save_annotated=save_annotated,
                     device_strategy=device_strategy,
-                    restricted_zones=zones,
                 )
                 evaluate_all_and_record(par["results"])
             st.session_state["processing_status"] = f"Completed (Parallel {workers}w)"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from pathlib import Path
 
 import cv2
@@ -31,6 +32,40 @@ def test_model_loads_with_expected_classes() -> None:
         assert model.names[cls_id] == cls_name
 
 
+def test_detect_live_frame_returns_counts_and_annotated_frame() -> None:
+    class FakeTensor:
+        def __init__(self, values: list[list[float]] | list[float]) -> None:
+            self.values = np.array(values)
+
+        def cpu(self) -> "FakeTensor":
+            return self
+
+        def numpy(self) -> np.ndarray:
+            return self.values
+
+    class FakeModel:
+        def predict(self, **_kwargs: object) -> list[SimpleNamespace]:
+            boxes = SimpleNamespace(
+                xyxy=FakeTensor([[20, 40, 60, 90]]),
+                cls=FakeTensor([0]),
+                conf=FakeTensor([0.9]),
+            )
+            return [SimpleNamespace(boxes=boxes)]
+
+    frame = np.zeros((120, 100, 3), dtype=np.uint8)
+    result = detector.detect_live_frame(
+        frame=frame,
+        camera_id="Camera_1",
+        model=FakeModel(),
+    )
+
+    assert result["camera_id"] == "Camera_1"
+    assert result["people_count"] == 1
+    assert result["vehicle_count"] == 0
+    assert result["detections"][0]["class_name"] == "person"
+    assert tuple(result["frame"][40, 20]) == (80, 220, 120)
+
+
 def test_process_video_returns_structured_output(tmp_path: Path) -> None:
     video_path = _make_sample_video(tmp_path / "cam1.mp4", frames=6)
     out_dir = tmp_path / "annotated"
@@ -44,7 +79,6 @@ def test_process_video_returns_structured_output(tmp_path: Path) -> None:
         output_dir=out_dir,
         save_results=True,
         results_dir=res_dir,
-        restricted_zone=config.CAMERAS["Camera_1"].default_restricted_zone,
     )
 
     # Required structured keys

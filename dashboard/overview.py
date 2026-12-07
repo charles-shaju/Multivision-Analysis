@@ -83,7 +83,7 @@ def render() -> None:
         render_kpi_card(
             "Total Alerts Logged",
             str(len(alerts)),
-            "Crowd density & restricted-zone alerts",
+            "Crowd density alerts",
         )
 
     c5, c6, c7, c8 = st.columns(4)
@@ -173,4 +173,4 @@ def render() -> None:
                     unsafe_allow_html=True,
                 )
         else:
-            st.success("No active crowd density or restricted-zone intrusion alerts.")
+            st.success("No active crowd density alerts.")

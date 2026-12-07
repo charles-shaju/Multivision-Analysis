@@ -13,7 +13,7 @@ flask>=3.0.0
 requests>=2.31.0
 
 # Dashboard & Visualization
-streamlit>=1.35.0
+streamlit>=1.37.0
 plotly>=5.20.0
 
 # Analytics & System Monitoring

@@ -1,4 +1,4 @@
-"""Integration tests for the 5-page Streamlit dashboard and full end-to-end pipeline."""
+"""Integration tests for the Streamlit dashboard and full end-to-end pipeline."""
 
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ def test_streamlit_all_pages_render_without_error() -> None:
     page_names = [
         "Overview Dashboard",
         "Camera Monitoring",
+        "Live Cameras",
         "Alerts & Notifications",
         "Performance Analysis",
         "System Information",

@@ -13,11 +13,11 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional
 
 import config
 from analytics.crowd_monitor import evaluate_all_and_record
-from analytics.intrusion_detection import load_alert_config
+from analytics.crowd_config import load_crowd_config
 from analytics.tabular import write_rows_to_csv
 from parallel.multiprocessing_engine import run_parallel_processing
 from performance.metrics import summarize_comparison
@@ -128,13 +128,6 @@ def run_benchmark(
     if not camera_videos:
         raise ValueError("No camera videos provided for benchmarking.")
 
-    alert_cfg = load_alert_config(config_path=alert_config_path)
-    restricted_zones: Dict[str, Sequence[Sequence[float]]] = {
-        cid: cfg["restricted_zone"]
-        for cid, cfg in alert_cfg.items()
-        if cfg.get("zone_enabled", True) and cfg.get("restricted_zone")
-    }
-
     runs: List[Dict[str, Any]] = []
     repeat_count = max(1, int(repeats))
 
@@ -156,7 +149,6 @@ def run_benchmark(
                 save_results=True,
                 results_dir=seq_res_dir,
                 device_strategy=device_strategy,
-                restricted_zones=restricted_zones,
                 use_model_cache=False,
             )
 
@@ -176,7 +168,6 @@ def run_benchmark(
             save_results=True,
             results_dir=results_dir,
             device_strategy=device_strategy,
-            restricted_zones=restricted_zones,
             use_model_cache=False,
         )
 

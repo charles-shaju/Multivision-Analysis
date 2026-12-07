@@ -1,1 +1,1 @@
-"""Crowd density monitoring, restricted-zone intrusion, and tabular utilities."""
+"""Crowd density monitoring and tabular utilities."""

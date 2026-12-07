@@ -10,7 +10,7 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional
 
 import config
 from detection.detector import process_video, resolve_device
@@ -29,7 +29,6 @@ def run_sequential_processing(
     save_results: bool = True,
     results_dir: str | Path = config.DETECTIONS_DIR,
     device_strategy: str = config.DEFAULT_DEVICE_STRATEGY,
-    restricted_zones: Optional[Dict[str, Sequence[Sequence[float]]]] = None,
     use_model_cache: bool = True,
 ) -> Dict[str, Any]:
     """Process all assigned camera videos sequentially and record execution metrics."""
@@ -58,12 +57,6 @@ def run_sequential_processing(
     wall_start = time.perf_counter()
     try:
         for cam_id, video_path in ordered_items:
-            zone = None
-            if restricted_zones and cam_id in restricted_zones:
-                zone = restricted_zones[cam_id]
-            elif cam_id in config.CAMERAS:
-                zone = config.CAMERAS[cam_id].default_restricted_zone
-
             try:
                 res = process_video(
                     video_path=video_path,
@@ -78,7 +71,6 @@ def run_sequential_processing(
                     save_results=save_results,
                     results_dir=results_dir,
                     device=resolved_device,
-                    restricted_zone=zone,
                     use_model_cache=use_model_cache,
                 )
                 res["worker_pid"] = os.getpid()

@@ -44,7 +44,7 @@ def _compose_surveillance_frame(
     canvas = cv2.warpAffine(canvas, mat, (width, height), borderMode=cv2.BORDER_REFLECT)
 
     if overlay_img is not None:
-        # Place a secondary figure moving across the lower region (e.g. near restricted zone)
+        # Place a secondary figure moving across the lower region.
         ov_h, ov_w = 180, 220
         resized_ov = cv2.resize(overlay_img, (ov_w, ov_h), interpolation=cv2.INTER_AREA)
         x_pos = int((width - ov_w) * (frame_idx / max(total_frames - 1, 1)))
